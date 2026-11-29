@@ -1,10 +1,13 @@
+import base64
 from typing import Annotated
 
+import cv2
+import numpy as np
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 
 from .embeddings import Encoder
 from .repository import find_matches
-from .schemas import Embedded, ItemName, KstMinute, LostMatch, LostText, MapX, MapY, Matches
+from .schemas import Embedded, ItemName, KstMinute, LostMatch, LostText, MapX, MapY, Masked, Matches
 from .uploads import decode_image, single_image
 
 
@@ -58,3 +61,18 @@ def match_found(
         request.app.state.settings, "LOST", item.embedding, item.category,
         x=location_x, y=location_y, found_at=found_at,
     ))
+
+
+@router.post("/mask")
+def mask(image: ImageFile, request: Request) -> Masked:
+    settings = request.app.state.settings
+    with decode_image(image, settings, upright=True) as rgb:
+        bgr = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
+    result = request.app.state.masker.mask(bgr)
+    # 새로 인코딩하므로 원본 EXIF(촬영 위치 등)는 결과에 남지 않음
+    ok, jpeg = cv2.imencode(".jpg", result.image, [cv2.IMWRITE_JPEG_QUALITY, settings.mask_jpeg_quality])
+    if not ok:
+        raise RuntimeError("JPEG encoding failed")
+    height, width = result.image.shape[:2]
+    return Masked(image=base64.b64encode(jpeg.tobytes()).decode("ascii"), width=width, height=height,
+                  regions=result.regions)

@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import PositiveInt, SecretStr
+from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,3 +17,6 @@ class Settings(BaseSettings):
     allowed_image_formats: frozenset[str] | None = None
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.6-flash"
+    mask_threads: PositiveInt | None = None
+    mask_jpeg_quality: Annotated[int, Field(ge=50, le=100)] = 90
+    mask_preload: bool = False

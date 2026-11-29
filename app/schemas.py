@@ -72,3 +72,14 @@ class Candidate(BaseModel):
 class Matches(BaseModel):
     matches: list[Candidate]
 
+
+class MaskedRegion(BaseModel):
+    type: Literal["qr", "face", "text", "card"]
+    box: tuple[int, int, int, int]
+
+
+class Masked(BaseModel):
+    image: str
+    width: int
+    height: int
+    regions: list[MaskedRegion]
