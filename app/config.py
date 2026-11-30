@@ -19,4 +19,5 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.6-flash"
     mask_threads: PositiveInt | None = None
     mask_jpeg_quality: Annotated[int, Field(ge=50, le=100)] = 90
+    mask_max_bytes: Annotated[int, Field(ge=50_000)] = 1_048_576
     mask_preload: bool = False
