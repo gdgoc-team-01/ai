@@ -221,3 +221,6 @@ __marimo__/
 
 PLAN.md
 /reports/
+
+# 마스킹 얼굴 탐지 모델 (첫 실행 시 자동 다운로드)
+app/masking/models/
