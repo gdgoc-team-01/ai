@@ -21,7 +21,7 @@ class SearchTests(TestCase):
     def setUp(self):
         self.db = self.enterContext(psycopg.connect(os.environ["TEST_DATABASE_URL"], autocommit=True))
         self.db.execute("""CREATE TEMP TABLE posts (
-            id bigint PRIMARY KEY, post_type text, status text DEFAULT 'OPEN',
+            id bigint PRIMARY KEY, type text, status text DEFAULT 'OPEN',
             category varchar(30) DEFAULT 'UNKNOWN', last_seen_at timestamptz, noticed_missing_at timestamptz,
             found_at timestamptz, location_x float8, location_y float8)""")
         self.db.execute("CREATE TEMP TABLE post_embeddings (post_id bigint PRIMARY KEY, embedding vector(768))")
@@ -36,7 +36,7 @@ class SearchTests(TestCase):
 
     def add(self, key, kind="FOUND", category="BAG", found=END, x=0, y=0, vector=QUERY):
         self.db.execute("""INSERT INTO posts
-            (id, post_type, category, last_seen_at, noticed_missing_at, found_at, location_x, location_y)
+            (id, type, category, last_seen_at, noticed_missing_at, found_at, location_x, location_y)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
             (key, kind, category, START if kind=="LOST" else None, END if kind=="LOST" else None,
              found if kind=="FOUND" else None, x, y))

@@ -39,11 +39,13 @@ Windows PowerShell에서 이미지를 빌드하고 로컬 PostgreSQL과 함께 �
 
 `python -m unittest discover -s tests -v`로 실행한다. pgvector가 활성화된 별도 테스트 DB 주소를 `TEST_DATABASE_URL`로 설정하면 임시 테이블에 실제 검색 SQL을 검증한다. Gemini는 기본적으로 모킹하며 `RUN_GEMINI_LIVE=1`에서만 유료 라이브 테스트를 실행한다.
 
-# 로컬 DB 스키마
+# AI 매칭 및 백엔드 연동 데이터 규격
+
+아래 표는 AI 매칭과 게시글·임베딩 연동에 사용하는 데이터 규격이다. 백엔드가 전체 테이블 설계와 스키마 변경을 관리한다. 습득물 이미지는 백엔드가 API 요청에 파일로 첨부하며, AI 서버는 DB에서 이미지 저장 경로를 조회하지 않는다.
 
 - PostgreSQL 17
 - pgvector 0.8.7
-- LOST와 FOUND 게시글은 `posts` 테이블에서 `post_type`으로 구분한다.
+- LOST와 FOUND 게시글은 `posts.type`으로 구분한다.
 - 게시글 하나당 임베딩 하나를 `post_embeddings` 테이블에 저장한다.
 
 ## `posts`
@@ -51,7 +53,7 @@ Windows PowerShell에서 이미지를 빌드하고 로컬 PostgreSQL과 함께 �
 | 필드명 | PostgreSQL 자료형 | NULL 허용 | 설명 |
 | --- | --- | --- | --- |
 | `id` | BIGINT | X | 게시글 고유 ID (PK) |
-| `post_type` | VARCHAR(5) | X | `LOST` / `FOUND` |
+| `type` | VARCHAR(5) | X | `LOST` / `FOUND` |
 | `item_name` | VARCHAR(100) | X | 물품명 |
 | `description` | TEXT | O | 물품 특징 |
 | `category` | VARCHAR(30) | X | 정규화한 물품 카테고리, 기본값 OTHER |
@@ -60,8 +62,7 @@ Windows PowerShell에서 이미지를 빌드하고 로컬 PostgreSQL과 함께 �
 | `found_at` | TIMESTAMPTZ | O | FOUND 게시글 필수 |
 | `location_x` | DOUBLE PRECISION | X | SVG 지도 X좌표 |
 | `location_y` | DOUBLE PRECISION | X | SVG 지도 Y좌표 |
-| `image_key` | TEXT | O | S3 이미지 객체 키 |
-| `status` | VARCHAR(20) | X | `OPEN` / `RESOLVED` |
+| `status` | VARCHAR(20) | X | 현재 연동 기준은 `OPEN` / `RESOLVED`. AI는 `OPEN`만 조회하며 백엔드 내부 저장값은 최종 확인 예정 |
 | `created_at` | TIMESTAMPTZ | X | 게시글 등록 시각 |
 
 ## `post_embeddings`
