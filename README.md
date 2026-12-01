@@ -24,11 +24,15 @@ LOST는 텍스트, FOUND는 업로드 이미지를 SigLIP2 Base 224로 임베딩
 - 거리 점수 = 2 ** (-SVG 유클리드 거리 / 200)
 - PostgreSQL에서 전체 유효 후보의 가중합(임베딩 94%, 시간 3%, 거리 3%) 내림차순, 동점은 ID 오름차순으로 최대 20개를 반환한다.
 
+## Docker 실행
+
+Windows PowerShell에서 이미지를 빌드하고 로컬 PostgreSQL과 함께 다섯 API를 확인하는 절차는 [Docker 실행 가이드](DOCKER.md)를 참고한다.
+
 ## 설정 및 실행
 
 1. `python -m pip install -r requirements.txt`로 설치한다. 최초 실행 시 모델 파일이 필요하다.
 2. `.env.example`을 참고해 `DATABASE_URL`, `GEMINI_API_KEY`를 설정한다. 두 입력 모두 기본 모델 `gemini-3.6-flash`를 사용하며 프롬프트는 분리한다. 키 미설정·호출 실패 시 OTHER로 계속한다. 워커당 동시 분류 최대 4건, 타임아웃 30초, SDK 시도 최대 2회다. 업로드 이미지에는 서비스의 개인정보 마스킹 정책을 적용한 입력을 사용한다.
-3. 백엔드와 배포를 조율해 기존 UNKNOWN 작성기를 중지하고 [카테고리 이행 SQL](sql/002_category_other.sql)을 적용한다. 신규·기존 posts 테이블을 모두 지원하며 기존 UNKNOWN 및 NULL을 OTHER로 바꾼다. 이미 존재하는 예전 특징 컬럼은 사용하지 않으며 삭제하려면 다른 소비자의 전환을 먼저 확인한다.
+3. DB 스키마를 관리하는 백엔드 담당자가 배포를 조율해 기존 UNKNOWN 작성기를 중지하고 [카테고리 이행 SQL](sql/002_category_other.sql)을 적용한다. 신규·기존 posts 테이블을 모두 지원하며 기존 UNKNOWN 및 NULL을 OTHER로 바꾼다. 이미 존재하는 예전 특징 컬럼은 사용하지 않으며 삭제하려면 다른 소비자의 전환을 먼저 확인한다.
 4. `python -m uvicorn app.main:app`으로 실행한다.
 
 ## 테스트
