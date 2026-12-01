@@ -27,9 +27,7 @@ notepad .env
 
 마지막 점은 현재 폴더를 빌드 대상으로 지정한다. 첫 빌드는 베이스 이미지와 Linux 라이브러리를 내려받는다. `.env` 수정에는 이미지 재빌드가 필요 없고, 환경을 다시 읽도록 컨테이너를 재생성한다. 실제 키가 있는 파일은 이 PC 또는 배포 서버의 비밀 저장소에서 관리한다.
 
-- `DATABASE_URL`은 매칭에 필요한 DB 접속 문자열이다. 임베딩·마스킹만 확인할 때는 비워도 된다. Windows 호스트의 로컬 DB에 접근할 때 호스트명은 `host.docker.internal`, 같은 Compose 네트워크 안에서는 DB **서비스 이름**(예: `postgres`)을 쓴다. 컨테이너 안의 `127.0.0.1`은 해당 컨테이너 자신을 가리킨다.
-- `GEMINI_API_KEY`와 `GEMINI_MODEL`은 기존 분류 설정이다. 키를 비우면 기존 정책대로 OTHER를 반환한다. 키를 넣은 상태에서 match/embed를 호출하면 요청마다 Gemini 분류 비용이 발생할 수 있다.
-- `MASK_THREADS`는 OCR 스레드 수다. 예시 파일과 로컬 Compose 예제는 2를 사용한다. 운영 값은 할당 vCPU와 실측 지연을 보고 정한다. `MASK_PRELOAD`의 앱 기본값은 false며, true이면 서버 시작 때 백그라운드에서 마스킹 모델을 미리 읽는다. `MASK_JPEG_QUALITY`, `MASK_MAX_BYTES`, 업로드 제한도 기존 설정을 그대로 사용한다.
+환경변수별 기본값은 아래 [운영 환경변수](#운영-환경변수) 표를 참고한다. Windows 호스트에서 실행 중인 DB에 컨테이너가 접근할 때는 호스트명으로 `host.docker.internal`을 사용한다.
 
 ### Dockerfile의 주요 설정
 
@@ -115,12 +113,63 @@ docker rm gdgoc-ai
 
 Compose 방식은 `docker compose -f compose.test.yaml up -d --build ai`로 교체할 수 있다. 캐시를 계속 쓸 때는 `docker compose down`에 `-v`를 붙이지 않는다.
 
-## 백엔드 담당자에게 전달할 내용
+## 운영 Compose에 AI 서비스 추가하기
 
-- Dockerfile, .dockerignore, 전체 앱 소스·프롬프트와 requirements가 포함된 **같은 Git 커밋** 또는 그 커밋으로 빌드한 이미지 태그, 기존 API 계약, .env.example과 이 문서를 전달한다. 실제 비밀번호와 Gemini 키는 배포 환경에서 주입한다.
-- 운영 Compose에 `ai` 서비스를 추가하고 backend 및 postgres와 같은 네트워크에 연결한다. 서비스 이름이 `ai`이면 Spring의 내부 base URL은 `http://ai:8000`이다. 내부 통신만 필요하면 AI 호스트 포트 공개나 Caddy 경로는 필요하지 않다.
-- AI의 `DATABASE_URL`에는 실제 DB 서비스 이름과 조회 전용 계정을 사용한다. PostgreSQL 17용 pgvector 이미지 선택, 기존 데이터 보존, 대상 DB의 vector 확장 활성화, 스키마·마이그레이션과 권한 부여는 백엔드 담당자가 진행한다. 테스트용 SQL·계정은 로컬 fixture 전용이다.
-- `/models`에 지속 볼륨을 연결하고 최초 모델 다운로드 및 Gemini 호출을 위한 외부 통신을 허용한다. 배포 아키텍처, 볼륨 여유 공간, 실제 vCPU·RAM, 워커/스레드 수와 마스킹 선로딩 여부는 대상 서버에서 협의·측정한다. 이 구성은 워커 1개이며 컨테이너 CPU·메모리 제한을 고정하지 않는다.
+백엔드 담당자에게 **Dockerfile을 포함한 AI 저장소의 커밋 또는 해당 커밋으로 빌드한 이미지**, 이 문서, [.env.example](.env.example), [API 계약](README.md)을 전달한다. 앞의 `compose.test.yaml`과 `tests/docker/init.sql`은 개발 PC에서 임시 DB를 만드는 용도다. 운영에서는 기존 PostgreSQL 서비스와 데이터 볼륨을 사용한다.
+
+### 이미지 준비와 내부 주소
+
+배포할 커밋의 **AI 저장소 루트**에서 다음과 같이 빌드할 수 있다. 태그에 커밋을 넣으면 백엔드 담당자가 어떤 코드를 배포하는지 확인할 수 있다.
+
+```sh
+docker build -t gdgoc-ai:<커밋태그> .
+```
+
+`<커밋태그>`를 실제 커밋의 짧은 해시로 바꾼다. 운영 호스트에서 빌드하면 해당 로컬 태그를 사용하고, CI에서 빌드하면 팀 레지스트리에 게시한 전체 이미지 주소·태그 또는 digest를 사용한다. 현재 검증한 플랫폼은 Linux x86_64다.
+
+### 기존 운영 Compose에 병합할 YAML 예시
+
+아래 항목을 기존 파일의 `services`와 최상위 `volumes`에 각각 병합한다. 예시는 backend·postgres가 같은 프로젝트의 기본 네트워크에 있다는 가정이다. 기존 Compose가 명시적 네트워크를 사용하면 `ai.networks`에 **backend에서 AI로, AI에서 postgres로 연결 가능한 기존 네트워크**를 지정한다.
+
+```yaml
+services:
+  ai:
+    image: "${AI_IMAGE:?Set AI_IMAGE to the deployment image}"
+    env_file:
+      - "${AI_ENV_FILE:?Set AI_ENV_FILE to the private AI env file}"
+    volumes:
+      - ai_models:/models
+
+volumes:
+  ai_models: {}
+```
+
+- **Compose가 읽는 값**은 `AI_IMAGE`와 `AI_ENV_FILE`이다. 배포 셸 또는 Compose용 환경 파일에 설정한다. `AI_ENV_FILE`은 운영 호스트에 준비한 AI 전용 비공개 환경 파일의 경로다. 이 파일에 아래 앱 설정을 넣는다.
+- **Spring에서 호출할 주소**는 위 서비스 이름 기준 `http://ai:8000`이다. 예를 들어 분실 매칭은 `POST http://ai:8000/ai/match/lost`다. 이미지가 Uvicorn을 `0.0.0.0:8000`, 워커 1개로 시작하므로 예시에는 호스트 포트 공개나 Caddy 라우팅을 넣지 않았다.
+- **실행**은 백엔드 운영 Compose 폴더에서 한다. `docker compose config --quiet`로 설정을 확인한 뒤, 레지스트리 이미지를 쓰면 `docker compose pull ai`, 이어서 `docker compose up -d --no-deps ai`와 `docker compose logs -f ai`를 사용한다. 이 순서는 기존 DB가 이미 기동되어 있고 아래 확장·권한 준비가 끝났다는 전제다.
+
+### 운영 환경변수
+
+| 앱 변수 | 필요한 기능 / 미지정 시 동작 | 의미 |
+|---|---|---|
+| `DATABASE_URL` | 양방향 match에 필수. 미설정 시 DB 조회에서 503 | 예시 형식 `postgresql://<조회계정>:<비밀번호>@postgres:5432/<DB명>`. 실제 서비스명·내부 포트·DB명으로 대체하고 비밀번호의 URL 예약 문자는 인코딩한다 |
+| `GEMINI_API_KEY` | 실제 Gemini 분류에 필수. 키 부재 또는 분류 실패 시 OTHER | match와 embed에서 사용하는 API 키. 마스킹은 로컬 모델 사용 |
+| `GEMINI_MODEL` | 선택, 기본 `gemini-3.6-flash` | 분류에 호출할 모델 ID |
+| `MASK_THREADS` | 선택, 미설정 시 ONNX Runtime 기본값 | OCR 스레드 수(양의 정수). 로컬 예제의 2는 운영 권장값이 아니며 할당 vCPU와 실측으로 결정 |
+| `MASK_PRELOAD` | 선택, 기본 `false` | true이면 시작 시 OCR·얼굴 모델을 백그라운드에서 로드 |
+| `MASK_JPEG_QUALITY` | 선택, 기본 90 | 마스킹 결과의 시작 JPEG 품질(50~100) |
+| `MASK_MAX_BYTES` | 선택, 기본 1048576 | 마스킹 출력의 최대 바이트 수(최소 설정값 50000). 필요하면 품질·해상도를 낮춘다 |
+| `MAX_IMAGE_BYTES` | 선택, 기본 앱 용량 제한 미설정 | 입력 이미지 파일의 최대 바이트 수(양의 정수) |
+| `ALLOWED_IMAGE_FORMATS` | 선택, 기본 앱 허용 목록 미설정 | 허용할 PIL 이미지 형식을 JSON 배열로 지정. 예: `["JPEG","PNG"]` |
+
+선택 설정에 기본값을 쓰려면 해당 줄을 생략한다. 운영 비밀번호와 Gemini 키는 이미지 빌드·Git과 분리해 런타임에 주입한다.
+
+### 기존 DB와 모델 볼륨 준비
+
+- **DB 버전과 역할.** 로컬 검증 조합은 PostgreSQL **17.12**, pgvector **0.8.7**, 이미지 `pgvector/pgvector:0.8.7-pg17`이다. 운영 PG17의 이미지 태그, 기존 데이터 보존·백업 및 교체 순서는 백엔드 담당자가 결정한다. pgvector가 설치된 이미지를 준비한 뒤 **실제 접속할 데이터베이스에서** 관리 계정으로 `CREATE EXTENSION IF NOT EXISTS vector;`를 수행한다. `SELECT extversion FROM pg_extension WHERE extname = 'vector';`로 확인할 수 있다.
+- **AI 조회 계정.** 대상 DB에 로그인·`CONNECT`, 대상 스키마에 `USAGE`, `posts`와 `post_embeddings`에 `SELECT`가 필요하다. 현재 SQL은 스키마 접두어 없이 두 테이블과 `vector` 타입을 참조하므로 계정의 `search_path`에서 해석되어야 한다. 게시글과 768차원 임베딩은 `posts.id = post_embeddings.post_id`로 연결한다. 저장·갱신·삭제, 스키마 변경 및 확장 생성은 백엔드 관리 범위다.
+- **첫 기동.** `ai_models:/models`가 같은 볼륨을 가리키고 UID 10001이 쓸 수 있어야 한다. 모델별 하위 경로는 위 [모델 캐시 표](#모델은-어디에-저장되나)를 참고한다. 빈 볼륨은 첫 다운로드를 위한 디스크 여유와 외부 HTTPS 접근이 필요하다. SigLIP2 초기화가 세 번 실패하면 서버 시작이 중단된다. `Application startup complete`는 API가 요청을 받을 수 있다는 뜻이며, 백그라운드 마스킹 준비나 DB·Gemini 연결 성공까지 보장하지 않는다.
+- **연동 확인.** 백엔드와 같은 네트워크에서 `GET http://ai:8000/openapi.json`으로 주소를 확인한 뒤, 합성 입력으로 `/ai/mask`, `/ai/embed/lost`, `/ai/match/lost`를 호출해 JPEG 출력, Gemini 분류, 실제 DB 조회를 각각 확인한다. 캐시를 채운 뒤에도 실제 Gemini 분류에는 외부 통신이 필요하다. 운영 CPU·메모리 한도, OCR 스레드 수, 이미지 태그, 네트워크 이름과 재시작 정책은 배포 환경에서 협의한다.
 
 ## 로컬 검증 기록
 
@@ -135,4 +184,4 @@ Compose 방식은 `docker compose -f compose.test.yaml up -d --build ai`로 교�
 | 캐시 | 새 컨테이너에 같은 볼륨을 연결하고 모든 네트워크를 차단해 SigLIP2 실제 추론과 RapidOCR·YuNet 초기화 성공. 첫 실행 후 Hugging Face 캐시 약 1.5 GiB, OCR 약 31 MiB, YuNet 약 232 KiB |
 | 남은 배포 검증 | 운영 서버 아키텍처·CPU·RAM, 실제 처리량·지연, 운영 DB 권한 및 마이그레이션, Spring Boot/Caddy 연동. 합성 QR 테스트로 실제 사진의 모든 개인정보 탐지율을 평가할 수는 없다 |
 
-테스트 컨테이너를 종료한 뒤에도 로컬 이미지 `gdgoc-ai:local`와 모델 볼륨 `gdgoc-ai-test_models`는 남는다. 이 PC에서는 `ai-docker` 폴더에서 샘플 Compose를 다시 기동할 수 있다. 기존 형제 폴더 `ai`의 Gemini 설정을 사용하려면 `docker compose --env-file ..\ai\.env -f compose.test.yaml up -d`를 사용한다. 테스트용 DB 주소는 Compose에서 지정한 값이 우선한다.
+테스트 컨테이너를 종료한 뒤에도 로컬 이미지 `gdgoc-ai:local`와 모델 볼륨 `gdgoc-ai-test_models`는 남는다. 현재 `ai` 저장소 루트에서 `docker compose -f compose.test.yaml up -d`로 다시 실행한다. 로컬 Compose는 해당 폴더의 `.env`를 읽고 DB 주소는 테스트용으로 지정한다.
