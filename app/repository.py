@@ -31,7 +31,7 @@ def find_matches(
             SELECT p.id, {times}, e.embedding <=> %(query)s::vector AS cosine_distance,
                    point(p.location_x, p.location_y) <-> point(%(x)s, %(y)s) AS distance
               FROM posts p JOIN post_embeddings e ON e.post_id = p.id
-             WHERE p.type = %(target)s AND p.status = 'OPEN'
+             WHERE p.post_type = %(target)s AND p.status = 'OPEN'
                AND (%(category)s::text = 'OTHER' OR p.category IN (%(category)s, 'OTHER'))
         )
         SELECT id AS post_id,

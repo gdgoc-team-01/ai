@@ -56,7 +56,7 @@ Windows PowerShell에서 이미지를 빌드하고 로컬 PostgreSQL과 함께 �
 
 - PostgreSQL 17
 - pgvector 0.8.7
-- LOST와 FOUND 게시글은 `posts.type`으로 구분한다.
+- LOST와 FOUND 게시글은 `posts.post_type`으로 구분한다.
 - 게시글 하나당 임베딩 하나를 `post_embeddings` 테이블에 저장한다.
 
 ## `posts`
@@ -64,7 +64,7 @@ Windows PowerShell에서 이미지를 빌드하고 로컬 PostgreSQL과 함께 �
 | 필드명 | PostgreSQL 자료형 | NULL 허용 | 설명 |
 | --- | --- | --- | --- |
 | `id` | BIGINT | X | 게시글 고유 ID (PK) |
-| `type` | VARCHAR(5) | X | `LOST` / `FOUND` |
+| `post_type` | VARCHAR(5) | X | `LOST` / `FOUND` |
 | `item_name` | VARCHAR(100) | X | 물품명 |
 | `description` | TEXT | O | 물품 특징 |
 | `category` | VARCHAR(30) | X | 정규화한 물품 카테고리, 기본값 OTHER |
