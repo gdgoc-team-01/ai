@@ -10,6 +10,7 @@
 | `/ai/match/found` | multipart/form-data · `item_name`, `image`, `found_at`, `location_x`, `location_y`, 선택 필드 `description` | 분실 게시글 추천 목록 |
 | `/ai/embed/lost` | JSON · `item_name`, `description` | 텍스트 임베딩과 카테고리 |
 | `/ai/embed/found` | multipart/form-data · `image` 한 장 | 이미지 임베딩과 카테고리 |
+| `/ai/mask` | multipart/form-data · `image` 한 장 | 개인정보를 가린 JPEG 이미지 (`image/jpeg`) |
 
 두 매칭 API는 `{"matches":[{"post_id":103,"score":0.6284}]}` 형식으로 응답한다. 후보가 없으면 HTTP 200과 `{"matches":[]}`를 반환한다. 시간 형식은 KST 기준 `YYYY-MM-DDTHH:mm:00+09:00`이며 좌표는 캠퍼스 SVG 기준이다.
 
@@ -23,6 +24,16 @@ LOST는 텍스트, FOUND는 업로드 이미지를 SigLIP2 Base 224로 임베딩
 - 시간 점수 = 2 ** (-max(0, 습득 시각과 분실 인지 시각의 차이[시간]) / 48)
 - 거리 점수 = 2 ** (-SVG 유클리드 거리 / 200)
 - PostgreSQL에서 전체 유효 후보의 가중합(임베딩 94%, 시간 3%, 거리 3%) 내림차순, 동점은 ID 오름차순으로 최대 20개를 반환한다.
+
+## 개인정보 마스킹
+
+`/ai/mask`는 습득물 사진 속 개인정보를 가린 JPEG를 반환한다. 매칭·임베딩 API와는 별개이며, 습득 게시글 등록 시 `/ai/embed/found`와 함께 호출해 공개용 이미지로 저장하는 용도다.
+
+- 가리는 대상: QR 코드, 얼굴, 카드·신분증, 주민번호·전화번호·카드번호·학번·이메일 글자
+- 사용 모델: OCR은 RapidOCR(PP-OCRv5 한국어), 얼굴 탐지는 OpenCV YuNet, 카드 영역은 OpenCV 윤곽 검출과 GrabCut
+- 기준: 개인정보를 놓치지 않는 쪽을 우선한다. 일러스트 얼굴 같은 과잉 마스킹은 감수하고, 물건에 새긴 각인 글자는 대상에서 제외한다.
+- 결과는 새로 인코딩하므로 원본 EXIF(촬영 위치 등)가 남지 않는다. 품질 90에서 시작해 1MB 이하로 맞춘다.
+- 설정: `MASK_THREADS`, `MASK_JPEG_QUALITY`, `MASK_MAX_BYTES`, `MASK_PRELOAD` (`.env.example` 참고). 모델은 첫 요청 때 불러온다.
 
 ## Docker 실행
 
