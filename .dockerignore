@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!app/
+!app/*.py
+!app/prompts/
+!app/prompts/*.txt
+!app/masking/
+!app/masking/*.py

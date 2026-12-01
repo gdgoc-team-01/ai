@@ -1,0 +1,42 @@
+# Disposable local test environment. PostgreSQL data lives in tmpfs.
+name: gdgoc-ai-test
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_DB: ai_test
+      POSTGRES_PASSWORD: local-test-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./tests/docker/init.sql:/docker-entrypoint-initdb.d/10-test.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ai_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  ai:
+    build: .
+    image: gdgoc-ai:local
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://ai_reader:local-reader-only@postgres:5432/ai_test
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      MASK_THREADS: ${MASK_THREADS:-2}
+      MASK_PRELOAD: ${MASK_PRELOAD:-false}
+    ports:
+      - "127.0.0.1:${AI_PORT:-8000}:8000"
+    volumes:
+      - models:/models
+      - ./tests:/srv/tests:ro
+      - ./sql:/srv/sql:ro
+
+volumes:
+  models:
