@@ -1,6 +1,7 @@
 # 운영 배포용. 백엔드(별도 compose 프로젝트)와 hobanwoo-net 네트워크로 연결된다.
 # 백엔드 → http://ai:8000, AI → postgres:5432
-# 비밀값은 EC2의 ~/ai/.env 에 둔다 (DATABASE_URL, GEMINI_API_KEY 등).
+# GEMINI_API_KEY는 GitHub Secrets에서 배포 워크플로가 넘겨 준다.
+# DATABASE_URL은 EC2의 ~/ai/.env 에 둔다.
 services:
   ai:
     image: ${AI_IMAGE:?AI_IMAGE is required}

@@ -70,6 +70,8 @@ jobs:
       - name: Deploy AI service
         env:
           AI_IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          # 레포 Settings > Secrets and variables > Actions 에 등록
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p ~/ai
           cp docker-compose.prod.yml ~/ai/
@@ -94,7 +96,7 @@ jobs:
             docker logs --tail 100 hobanwoo-ai
             exit 1
           fi
-          docker compose -p ai -f ~/ai/docker-compose.prod.yml ps
+          docker ps --filter name=hobanwoo-ai
 
       - name: Logout from GHCR
         if: always()
