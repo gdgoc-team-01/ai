@@ -1,7 +1,7 @@
 -- Only for the disposable postgres service in compose.test.yaml.
 CREATE EXTENSION vector;
 CREATE TABLE posts (
-    id bigint PRIMARY KEY, post_type text, status text, category text,
+    id bigint PRIMARY KEY, type text, status text, category text,
     last_seen_at timestamptz, noticed_missing_at timestamptz, found_at timestamptz,
     location_x double precision, location_y double precision
 );
